@@ -1,22 +1,31 @@
-# PiyikCraft 3D
+# PiyikCraft 3D + 2D
 
-Studio video 3D berbasis kode, ala WahidCraft buatan sendiri. Model dibangun
-dari kode Sculta-Pipe oleh mesin Sculta (WASM), dianimasikan dan diterangi
-Three.js, overlay Canvas 2D, lalu di-export deterministik memakai
-Mediabunny + WebCodecs. Semuanya jalan di browser, tidak ada server.
+Studio video berbasis kode dua mode, ala WahidCraft buatan sendiri.
+Mode **3D Sculta**: model dibangun dari kode Sculta-Pipe oleh mesin Sculta
+(WASM), dianimasikan dan diterangi Three.js. Mode **2D WahidCraft**: kode
+format WahidCraft (`export const config` + `export function draw(ctx, state)`,
+state berisi time/width/height/progress/frame/duration/fps/math) digambar
+langsung di Canvas 2D, contoh bawaannya Kipas Emas Imlek. Kedua mode berbagi
+preview, caption overlay, dan export deterministik Mediabunny + WebCodecs.
+Semuanya jalan di browser, tidak ada server; mode 2D bisa dipakai tanpa
+menunggu unduhan WASM Sculta.
 
 Fitur: 3 template (Lentera Ramadan, Gembok Cybersecurity, Server Rack),
 editor kode, unduh GLB, preview loop seamless play/pause/scrub, rasio
-16:9 / 9:16 / 1:1, durasi 5/10/15 detik, 7 preset gerakan kamera halus
+16:9 / 9:16 / 1:1, durasi 5/10/15 detik (config kode 2D bisa menambah pilihan), export
+24/30/60 fps di kedua mode (config fps 60 otomatis memilih 60; jumlah
+frame export persis durasi x fps), 7 preset gerakan kamera halus (mode 3D)
 (Klasik, Push-in Sinematik, Orbit Rendah, Orbit 360, Crane Turun,
 Zoom Dramatis, Handheld Halus), latar malam berbintang / transparan alpha /
 hijau chroma, export MP4, WebM VP9 alpha, dan PNG sequence ZIP alpha
-sampai 4K 30 fps.
+sampai 4K. Di mode 2D latar transparan mengosongkan canvas sebelum
+kode menggambar, jadi kode yang mengecat latarnya sendiri akan menutupi
+alpha-nya; latar "Sesuai kode" memakai config.background.
 
 ## Struktur
 
 ```text
-index.html          halaman studio (template tertanam, UI langsung terisi)
+index.html          halaman studio (template 3D + contoh 2D tertanam, UI langsung terisi)
 css/app.css         gaya (token desain: meja kerja malam, aksen amber)
 js/app.js           logika studio
 vendor/             three.js, GLTFLoader, RoomEnvironment, mediabunny (lokal)

@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PiyikCraft 3D — Studio Video 3D Berbasis Kode</title>
-<meta name="description" content="Studio video 3D berbasis kode: model Sculta, animasi Three.js, export MP4/WebM transparan/PNG sequence langsung di browser.">
+<title>PiyikCraft — Studio Video 3D Sculta + 2D WahidCraft</title>
+<meta name="description" content="Studio video berbasis kode dua mode: model 3D Sculta + Three.js dan animasi 2D WahidCraft Canvas, export MP4/WebM transparan/PNG sequence langsung di browser.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/app.css?v=20261224">
+<link rel="stylesheet" href="css/app.css?v=20261224b">
 <script type="importmap">
 {"imports":{"three":"./vendor/three.module.js?v=20261224"}}
 </script>
@@ -70,7 +70,7 @@
   });
   /* Watchdog: lewat 25 detik belum siap, tampilkan overlay + Coba Lagi */
   setTimeout(function () {
-    if (window.__piyikReady) return;
+    if (window.__piyikReady || window.__piyikMode === '2d') return;
     var ov = document.getElementById('watchdog');
     if (!ov) return;
     ov.hidden = false;
@@ -95,8 +95,8 @@
 </head>
 <body>
 <header>
-  <h1>PiyikCraft <span>3D</span></h1>
-  <p class="tagline">Studio video 3D berbasis kode — model Sculta, animasi Three.js, export langsung di browser.</p>
+  <h1>PiyikCraft <span>3D + 2D</span></h1>
+  <p class="tagline">Satu studio dua mesin: model 3D Sculta + Three.js, atau animasi 2D format WahidCraft. Export langsung di browser.</p>
   <div class="status-row">
     <span id="engine-status" role="status">Mesin Sculta: memuat…</span>
     <span id="model-status" role="status">Model: belum dibangun</span>
@@ -107,13 +107,20 @@
 </header>
 
 <main>
-  <section class="panel editor" aria-label="Editor kode model">
-    <div class="chips" role="group" aria-label="Template model">
+  <section class="panel editor" aria-label="Editor kode">
+    <div class="mode-switch" role="group" aria-label="Pilih mode studio">
+      <button type="button" data-mode="3d" class="aktif" aria-pressed="true">3D Sculta</button>
+      <button type="button" data-mode="2d" aria-pressed="false">2D WahidCraft</button>
+    </div>
+    <div class="chips" id="chips-3d" role="group" aria-label="Template model 3D">
       <button type="button" data-template="lentera-ramadan" class="aktif">Lentera Ramadan</button>
       <button type="button" data-template="gembok-cybersecurity">Gembok Cybersecurity</button>
       <button type="button" data-template="server-rack">Server Rack</button>
     </div>
-    <label for="code">Kode model Sculta-Pipe</label>
+    <div class="chips" id="chips-2d" role="group" aria-label="Contoh kode 2D" hidden>
+      <button type="button" data-template2d="kipas-emas-imlek" class="aktif">Kipas Emas Imlek</button>
+    </div>
+    <label for="code" id="code-label">Kode model Sculta-Pipe</label>
     <textarea id="code" spellcheck="false" rows="18"># Lentera Ramadan (fanoos) heksagonal — model uji PiyikCraft 3D
 # Sumbu Z ke atas, satuan meter, pusat model di sekitar origin.
 
@@ -184,7 +191,7 @@ ornamen = union([sphere(0.055, segs=16, at=p) for p in ring6(0.58, -0.66)])
     </div>
 
     <div class="grid">
-      <label>Gerakan Kamera
+      <label class="only-3d">Gerakan Kamera
         <select id="camera">
           <option value="klasik">Klasik</option>
           <option value="push-in" selected>Push-in Sinematik</option>
@@ -200,6 +207,7 @@ ornamen = union([sphere(0.055, segs=16, at=p) for p in ring6(0.58, -0.66)])
           <option value="16:9" selected>16:9 Landscape</option>
           <option value="9:16">9:16 Vertikal</option>
           <option value="1:1">1:1 Persegi</option>
+          <option value="config" id="ratio-config" hidden>Sesuai config kode</option>
         </select>
       </label>
       <label>Durasi loop
@@ -209,7 +217,7 @@ ornamen = union([sphere(0.055, segs=16, at=p) for p in ring6(0.58, -0.66)])
           <option value="15">15 detik</option>
         </select>
       </label>
-      <label>Putaran objek
+      <label class="only-3d">Putaran objek
         <select id="turns">
           <option value="0">0 putaran</option>
           <option value="1" selected>1 putaran</option>
@@ -241,18 +249,21 @@ ornamen = union([sphere(0.055, segs=16, at=p) for p in ring6(0.58, -0.66)])
         <select id="fps">
           <option value="24">24 fps</option>
           <option value="30" selected>30 fps</option>
+          <option value="60">60 fps</option>
         </select>
       </label>
-      <label>Zoom kamera <span id="zoom-label">100%</span>
+      <label class="only-3d">Zoom kamera <span id="zoom-label">100%</span>
         <input type="range" id="zoom" min="70" max="160" value="100">
       </label>
       <label>Caption overlay (opsional)
         <input type="text" id="caption" placeholder="Kosongkan untuk microstock" maxlength="80">
       </label>
-      <label class="check">
+      <label class="check only-3d">
         <input type="checkbox" id="floor-shadow" checked> Bayangan lantai
       </label>
     </div>
+    <p id="mode2d-hint" class="hint" hidden>Mode 2D WahidCraft: kontrol kamera, putaran objek, zoom, dan bayangan lantai tidak berlaku.
+      Latar transparan mengosongkan canvas sebelum kode menggambar; kalau kode 2D-mu mengecat latarnya sendiri, latar itu yang akan menutupi alpha-nya.</p>
     <p id="alpha-warning" class="warning" hidden>Latar transparan + MP4: H.264 tidak mendukung alpha,
       hasil export akan berlatar hitam. Pilih WebM transparan atau PNG sequence untuk alpha asli.</p>
     <div class="row">
@@ -346,6 +357,411 @@ led2 = union([sphere(0.028, segs=14, at=(0.30, -0.49, z)) for z in [0.82, 0.06, 
   | mat("led_amber", color=(1.0, 0.65, 0.15), metallic=0.0, roughness=0.4, emissive=(1.0, 0.55, 0.10), emissive_strength=2.2)
 kaki = union([cyl(0.09, 0.10, segs=20, at=p) for p in [(-0.48, -0.30, -1.14), (0.48, -0.30, -1.14), (-0.48, 0.30, -1.14), (0.48, 0.30, -1.14)]])
   | mat("kaki", color=(0.05, 0.06, 0.09), metallic=0.5, roughness=0.6)</script>
-<script type="module" src="js/app.js?v=20261224"></script>
+<script type="text/plain" id="tpl2d-kipas-emas-imlek">
+export const config = {
+  duration: 10,
+  fps: 60,
+  width: 1920,
+  height: 1080,
+  background: '#140205'
+};
+
+const TAU = Math.PI * 2;
+const DURATION = config.duration;
+
+function hash(n) {
+  const x = Math.sin(n * 127.1 + 311.7) * 43758.5453123;
+  return x - Math.floor(x);
+}
+
+let cache = null;
+
+function createOffscreen(w, h) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  return c;
+}
+
+function buildCache(width, height) {
+  const bgCanvas = createOffscreen(width, height);
+  const bgCtx = bgCanvas.getContext('2d');
+
+  const baseGrad = bgCtx.createLinearGradient(0, 0, width, height);
+  baseGrad.addColorStop(0, '#0d0103');
+  baseGrad.addColorStop(0.45, '#290408');
+  baseGrad.addColorStop(1, '#54080e');
+  bgCtx.fillStyle = baseGrad;
+  bgCtx.fillRect(0, 0, width, height);
+
+  const stageGlow = bgCtx.createRadialGradient(
+    width * 0.77, height * 0.48, 40,
+    width * 0.77, height * 0.48, width * 0.56
+  );
+  stageGlow.addColorStop(0, 'rgba(232, 152, 48, 0.22)');
+  stageGlow.addColorStop(0.42, 'rgba(162, 24, 18, 0.16)');
+  stageGlow.addColorStop(1, 'rgba(13, 1, 3, 0)');
+  bgCtx.fillStyle = stageGlow;
+  bgCtx.fillRect(0, 0, width, height);
+
+  // Sprite cahaya lembut agar pusat lingkaran tidak menyilaukan
+  const goldGlow = createOffscreen(256, 256);
+  const ggCtx = goldGlow.getContext('2d');
+  const gGrad = ggCtx.createRadialGradient(128, 128, 8, 128, 128, 128);
+  gGrad.addColorStop(0, 'rgba(255, 224, 148, 0.55)');
+  gGrad.addColorStop(0.38, 'rgba(242, 174, 56, 0.22)');
+  gGrad.addColorStop(0.72, 'rgba(195, 98, 16, 0.06)');
+  gGrad.addColorStop(1, 'rgba(195, 98, 16, 0)');
+  ggCtx.fillStyle = gGrad;
+  ggCtx.fillRect(0, 0, 256, 256);
+
+  // Sprite percikan kecil tajam
+  const dust = createOffscreen(40, 40);
+  const dCtx = dust.getContext('2d');
+  const dGrad = dCtx.createRadialGradient(20, 20, 1, 20, 20, 20);
+  dGrad.addColorStop(0, 'rgba(255, 248, 214, 0.96)');
+  dGrad.addColorStop(0.4, 'rgba(250, 194, 72, 0.34)');
+  dGrad.addColorStop(1, 'rgba(250, 194, 72, 0)');
+  dCtx.fillStyle = dGrad;
+  dCtx.fillRect(0, 0, 40, 40);
+
+  // Sprite bokeh besar buram untuk kedalaman
+  const bokeh = createOffscreen(128, 128);
+  const bkCtx = bokeh.getContext('2d');
+  const bkGrad = bkCtx.createRadialGradient(64, 64, 4, 64, 64, 64);
+  bkGrad.addColorStop(0, 'rgba(255, 222, 138, 0.28)');
+  bkGrad.addColorStop(0.6, 'rgba(244, 172, 54, 0.1)');
+  bkGrad.addColorStop(1, 'rgba(244, 172, 54, 0)');
+  bkCtx.fillStyle = bkGrad;
+  bkCtx.fillRect(0, 0, 128, 128);
+
+  // Sprite ornamen kertas potong samar di dalam lingkaran emas
+  const ornamentSize = 680;
+  const ornament = createOffscreen(ornamentSize, ornamentSize);
+  const oCtx = ornament.getContext('2d');
+  oCtx.translate(ornamentSize * 0.5, ornamentSize * 0.5);
+
+  const rings = 12;
+  for (let i = 0; i < rings; i++) {
+    oCtx.save();
+    oCtx.rotate((TAU / rings) * i);
+    oCtx.strokeStyle = 'rgba(250, 208, 104, 0.14)';
+    oCtx.lineWidth = 1.6;
+    oCtx.beginPath();
+    oCtx.moveTo(0, -120);
+    oCtx.bezierCurveTo(36, -158, 36, -214, 0, -252);
+    oCtx.bezierCurveTo(-36, -214, -36, -158, 0, -120);
+    oCtx.stroke();
+
+    oCtx.beginPath();
+    oCtx.arc(0, -206, 8, 0, TAU);
+    oCtx.stroke();
+    oCtx.restore();
+  }
+
+  oCtx.strokeStyle = 'rgba(250, 208, 104, 0.16)';
+  oCtx.lineWidth = 1.5;
+  oCtx.beginPath();
+  oCtx.arc(0, 0, 120, 0, TAU);
+  oCtx.stroke();
+
+  oCtx.beginPath();
+  oCtx.arc(0, 0, 256, 0, TAU);
+  oCtx.stroke();
+
+  // Sprite kipas lipat emas dengan bayangan, tekstur halus, dan gradasi dalam
+  const fan = createOffscreen(560, 360);
+  const fCtx = fan.getContext('2d');
+  const fcx = 280;
+  const fcy = 310;
+  const blades = 13;
+  const startAng = -Math.PI * 0.86;
+  const endAng = -Math.PI * 0.14;
+  const outerR = 235;
+  const innerR = 78;
+
+  // Bayangan lembut di belakang kipas
+  fCtx.save();
+  fCtx.translate(10, 14);
+  fCtx.fillStyle = 'rgba(12, 1, 2, 0.42)';
+  fCtx.beginPath();
+  fCtx.moveTo(fcx, fcy);
+  fCtx.arc(fcx, fcy, outerR + 6, startAng, endAng);
+  fCtx.closePath();
+  fCtx.fill();
+  fCtx.restore();
+
+  // Bilah kipas dengan efek lipatan cahaya gelap-terang
+  for (let i = 0; i < blades; i++) {
+    const t0 = i / blades;
+    const t1 = (i + 1) / blades;
+    const a0 = startAng + (endAng - startAng) * t0;
+    const a1 = startAng + (endAng - startAng) * t1;
+    const isLightFold = i % 2 === 0;
+
+    const bGrad = fCtx.createRadialGradient(
+      fcx + Math.cos((a0 + a1) * 0.5) * 180,
+      fcy + Math.sin((a0 + a1) * 0.5) * 180,
+      10,
+      fcx,
+      fcy,
+      outerR
+    );
+
+    if (isLightFold) {
+      bGrad.addColorStop(0, 'rgba(255, 224, 128, 0.96)');
+      bGrad.addColorStop(0.35, 'rgba(224, 148, 38, 0.95)');
+      bGrad.addColorStop(0.75, 'rgba(154, 22, 16, 0.96)');
+      bGrad.addColorStop(1, 'rgba(72, 6, 8, 0.98)');
+    } else {
+      bGrad.addColorStop(0, 'rgba(226, 178, 74, 0.94)');
+      bGrad.addColorStop(0.35, 'rgba(182, 108, 22, 0.95)');
+      bGrad.addColorStop(0.75, 'rgba(116, 14, 12, 0.96)');
+      bGrad.addColorStop(1, 'rgba(52, 4, 6, 0.98)');
+    }
+
+    fCtx.fillStyle = bGrad;
+    fCtx.beginPath();
+    fCtx.arc(fcx, fcy, outerR, a0, a1);
+    fCtx.arc(fcx, fcy, innerR, a1, a0, true);
+    fCtx.closePath();
+    fCtx.fill();
+
+    // Tepi emas tipis di sisi lipatan
+    fCtx.strokeStyle = 'rgba(255, 232, 152, 0.32)';
+    fCtx.lineWidth = 1.4;
+    fCtx.beginPath();
+    fCtx.moveTo(fcx + Math.cos(a0) * innerR, fcy + Math.sin(a0) * innerR);
+    fCtx.lineTo(fcx + Math.cos(a0) * outerR, fcy + Math.sin(a0) * outerR);
+    fCtx.stroke();
+  }
+
+  // Tulang kipas bagian dalam
+  for (let i = 0; i <= blades; i++) {
+    const a = startAng + (endAng - startAng) * (i / blades);
+    fCtx.strokeStyle = 'rgba(244, 198, 92, 0.56)';
+    fCtx.lineWidth = 1.8;
+    fCtx.beginPath();
+    fCtx.moveTo(fcx, fcy);
+    fCtx.lineTo(fcx + Math.cos(a) * innerR, fcy + Math.sin(a) * innerR);
+    fCtx.stroke();
+  }
+
+  // Bingkai busur luar emas halus
+  fCtx.strokeStyle = 'rgba(255, 226, 134, 0.72)';
+  fCtx.lineWidth = 3;
+  fCtx.beginPath();
+  fCtx.arc(fcx, fcy, outerR, startAng, endAng);
+  fCtx.stroke();
+
+  // Paku poros kipas
+  const pinGrad = fCtx.createRadialGradient(fcx - 3, fcy - 3, 2, fcx, fcy, 15);
+  pinGrad.addColorStop(0, 'rgba(255, 244, 196, 0.98)');
+  pinGrad.addColorStop(1, 'rgba(182, 122, 24, 0.98)');
+  fCtx.fillStyle = pinGrad;
+  fCtx.beginPath();
+  fCtx.arc(fcx, fcy, 14, 0, TAU);
+  fCtx.fill();
+
+  // Sprite awan tradisional luwes dengan gradasi transparan
+  const cloud = createOffscreen(420, 170);
+  const cCtx = cloud.getContext('2d');
+  const cGrad = cCtx.createLinearGradient(0, 35, 0, 145);
+  cGrad.addColorStop(0, 'rgba(252, 214, 120, 0.24)');
+  cGrad.addColorStop(0.55, 'rgba(232, 168, 62, 0.1)');
+  cGrad.addColorStop(1, 'rgba(232, 168, 62, 0)');
+
+  cCtx.fillStyle = cGrad;
+  cCtx.beginPath();
+  cCtx.moveTo(28, 126);
+  cCtx.bezierCurveTo(64, 126, 86, 92, 122, 92);
+  cCtx.bezierCurveTo(148, 92, 156, 62, 194, 58);
+  cCtx.bezierCurveTo(234, 54, 250, 82, 278, 80);
+  cCtx.bezierCurveTo(312, 78, 334, 52, 368, 68);
+  cCtx.bezierCurveTo(392, 80, 404, 114, 396, 126);
+  cCtx.closePath();
+  cCtx.fill();
+
+  const cStrokeGrad = cCtx.createLinearGradient(30, 60, 390, 126);
+  cStrokeGrad.addColorStop(0, 'rgba(255, 224, 142, 0)');
+  cStrokeGrad.addColorStop(0.3, 'rgba(255, 224, 142, 0.28)');
+  cStrokeGrad.addColorStop(0.7, 'rgba(255, 224, 142, 0.22)');
+  cStrokeGrad.addColorStop(1, 'rgba(255, 224, 142, 0)');
+  cCtx.strokeStyle = cStrokeGrad;
+  cCtx.lineWidth = 2;
+  cCtx.stroke();
+
+  const clouds = [
+    { xBase: width * 0.62, y: height * 0.22, scale: 0.92, phase: 0.3, amp: 32, alpha: 0.72 },
+    { xBase: width * 0.87, y: height * 0.14, scale: 0.7, phase: 2.1, amp: 24, alpha: 0.52 },
+    { xBase: width * 0.79, y: height * 0.64, scale: 1.06, phase: 4.0, amp: 38, alpha: 0.68 },
+    { xBase: width * 0.54, y: height * 0.78, scale: 0.78, phase: 1.2, amp: 28, alpha: 0.45 }
+  ];
+
+  // Partikel kecil tajam
+  const particles = [];
+  for (let i = 0; i < 110; i++) {
+    const h1 = hash(i + 5.7);
+    const h2 = hash(i + 31.3);
+    const h3 = hash(i + 67.9);
+    particles.push({
+      xBase: width * (0.14 + h1 * 0.86),
+      yOffset: h2,
+      size: 6 + h3 * 22,
+      drift: 10 + h1 * 22,
+      phase: h3 * TAU,
+      alpha: h1 < 0.36 ? (0.08 + h3 * 0.14) : (0.28 + h3 * 0.58)
+    });
+  }
+
+  // Bokeh besar buram
+  const bokehs = [];
+  for (let i = 0; i < 18; i++) {
+    const h1 = hash(i + 201.3);
+    const h2 = hash(i + 311.7);
+    const h3 = hash(i + 419.1);
+    bokehs.push({
+      xBase: width * (0.42 + h1 * 0.58),
+      yOffset: h2,
+      size: 56 + h3 * 96,
+      drift: 14 + h1 * 26,
+      phase: h3 * TAU,
+      alpha: 0.22 + h3 * 0.32
+    });
+  }
+
+  return { bgCanvas, goldGlow, dust, bokeh, ornament, fan, cloud, clouds, particles, bokehs };
+}
+
+export function draw(ctx, state) {
+  const { time, width, height } = state;
+
+  if (!cache || cache.bgCanvas.width !== width || cache.bgCanvas.height !== height) {
+    cache = buildCache(width, height);
+  }
+
+  const p = ((time % DURATION) + DURATION) % DURATION / DURATION;
+  const loopAngle = p * TAU;
+
+  ctx.drawImage(cache.bgCanvas, 0, 0);
+
+  // Aksen garis lengkung emas halus di sudut kanan atas untuk menyeimbangkan komposisi
+  ctx.save();
+  ctx.strokeStyle = 'rgba(252, 214, 114, 0.16)';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.arc(width * 0.96, height * 0.04, height * 0.42, Math.PI * 0.5, Math.PI);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(252, 214, 114, 0.09)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.arc(width * 0.96, height * 0.04, height * 0.48, Math.PI * 0.5, Math.PI);
+  ctx.stroke();
+  ctx.restore();
+
+  // Lingkaran emas utama & ornamen kertas potong samar di sisi kanan
+  const archCx = width * 0.77;
+  const archCy = height * 0.48;
+  const pulse = 0.88 + Math.sin(loopAngle * 2) * 0.12;
+
+  ctx.save();
+  ctx.translate(archCx, archCy);
+  ctx.rotate(loopAngle * 0.25);
+  ctx.globalAlpha = 0.85 * pulse;
+  ctx.drawImage(cache.ornament, -340, -340);
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(archCx, archCy);
+  ctx.strokeStyle = `rgba(248, 206, 98, ${0.22 * pulse})`;
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, height * 0.35, 0, TAU);
+  ctx.stroke();
+
+  ctx.strokeStyle = `rgba(248, 206, 98, ${0.12 * pulse})`;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.arc(0, 0, height * 0.41, 0, TAU);
+  ctx.stroke();
+
+  ctx.rotate(-loopAngle * 0.5);
+  ctx.setLineDash([10, 18]);
+  ctx.strokeStyle = 'rgba(255, 224, 126, 0.2)';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.arc(0, 0, height * 0.38, 0, TAU);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.restore();
+
+  // Glow pusat lembut
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = 0.34 * pulse;
+  const gSize = width * 0.42;
+  ctx.drawImage(cache.goldGlow, archCx - gSize * 0.5, archCy - gSize * 0.5, gSize, gSize);
+  ctx.restore();
+
+  // Bokeh besar buram di latar belakang
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < cache.bokehs.length; i++) {
+    const bk = cache.bokehs[i];
+    const progress = (bk.yOffset - p + 1) % 1;
+    const py = progress * (height + 160) - 80;
+    const px = bk.xBase + Math.sin(loopAngle + bk.phase) * bk.drift;
+    const fade = Math.sin(progress * Math.PI);
+    ctx.globalAlpha = bk.alpha * fade;
+    ctx.drawImage(cache.bokeh, px - bk.size * 0.5, py - bk.size * 0.5, bk.size, bk.size);
+  }
+  ctx.restore();
+
+  // Awan tradisional luwes
+  for (let i = 0; i < cache.clouds.length; i++) {
+    const cl = cache.clouds[i];
+    const ox = Math.sin(loopAngle + cl.phase) * cl.amp;
+    ctx.save();
+    ctx.translate(cl.xBase + ox, cl.y);
+    ctx.scale(cl.scale, cl.scale);
+    ctx.globalAlpha = cl.alpha;
+    ctx.drawImage(cache.cloud, -210, -85);
+    ctx.restore();
+  }
+
+  // Serbuk emas kecil tajam
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < cache.particles.length; i++) {
+    const pt = cache.particles[i];
+    const progress = (pt.yOffset - p + 1) % 1;
+    const py = progress * (height + 60) - 30;
+    const px = pt.xBase + Math.sin(loopAngle + pt.phase) * pt.drift;
+    const fade = Math.sin(progress * Math.PI);
+    const twinkle = 0.62 + Math.sin(loopAngle * 3 + pt.phase) * 0.38;
+    ctx.globalAlpha = pt.alpha * fade * twinkle;
+    ctx.drawImage(cache.dust, px - pt.size * 0.5, py - pt.size * 0.5, pt.size, pt.size);
+  }
+  ctx.restore();
+
+  // Kipas lipat emas digeser sedikit ke kiri dan diperkecil agar proporsional
+  const fanSway = Math.sin(loopAngle) * 0.045;
+  ctx.save();
+  ctx.translate(width * 0.78, height * 0.94);
+  ctx.rotate(fanSway);
+  ctx.scale(0.96, 0.96);
+  ctx.drawImage(cache.fan, -280, -310);
+  ctx.restore();
+
+  // Vinyet gelap sisi kiri agar copy space tetap bersih
+  const leftFade = ctx.createLinearGradient(0, 0, width * 0.48, 0);
+  leftFade.addColorStop(0, 'rgba(13, 1, 3, 0.84)');
+  leftFade.addColorStop(1, 'rgba(13, 1, 3, 0)');
+  ctx.fillStyle = leftFade;
+  ctx.fillRect(0, 0, width * 0.48, height);
+}
+</script>
+<script type="module" src="js/app.js?v=20261224b"></script>
 </body>
 </html>
