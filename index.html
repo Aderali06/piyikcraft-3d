@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PiyikCraft 3D — Studio Video 3D Berbasis Kode</title>
+<meta name="description" content="Studio video 3D berbasis kode: model Sculta, animasi Three.js, export MP4/WebM transparan/PNG sequence langsung di browser.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/app.css?v=20261224">
+<script type="importmap">
+{"imports":{"three":"./vendor/three.module.js?v=20261224"}}
+</script>
+<script>
+/* Mulai unduh WASM Sculta sedini mungkin, paralel dengan modul JS lain.
+   UI tidak boleh kosong: editor dan chip template sudah terisi dari HTML. */
+(function () {
+  var t0 = performance.now();
+  window.__piyikT0 = t0;
+  function setStatus(txt) {
+    var el = document.getElementById('engine-status');
+    if (el) el.textContent = txt;
+    var bar = document.getElementById('load-bar');
+    if (bar && window.__wasmPct != null) bar.style.width = window.__wasmPct + '%';
+  }
+  window.__setEngineStatus = setStatus;
+  function fetchWasm(attempt) {
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { ctrl.abort(); }, 60000);
+    return fetch('vendor/sculta/sculta.wasm?v=20261224', { signal: ctrl.signal }).then(function (res) {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      var total = Number(res.headers.get('content-length')) || 1897143;
+      if (!res.body || !res.body.getReader) return res.arrayBuffer();
+      var reader = res.body.getReader(), chunks = [], got = 0;
+      function pump() {
+        return reader.read().then(function (r) {
+          if (r.done) {
+            clearTimeout(timer);
+            var buf = new Uint8Array(got), off = 0;
+            chunks.forEach(function (c) { buf.set(c, off); off += c.length; });
+            return buf.buffer;
+          }
+          chunks.push(r.value); got += r.value.length;
+          window.__wasmPct = Math.min(100, Math.round(got / total * 100));
+          setStatus('Mesin Sculta: mengunduh ' + window.__wasmPct + '%');
+          return pump();
+        });
+      }
+      return pump();
+    }).catch(function (err) {
+      clearTimeout(timer);
+      if (attempt < 1) { setStatus('Mesin Sculta: unduhan gagal, mencoba lagi…'); return fetchWasm(attempt + 1); }
+      throw err;
+    });
+  }
+  window.__wasmPromise = fetchWasm(0);
+  window.__wasmPromise.catch(function () {}); /* ditangani app.js */
+  /* Chip template bisa diklik sebelum mesin siap */
+  document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('[data-template]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (window.__piyikReady) return; /* app.js mengambil alih */
+        var src = document.getElementById('tpl-' + btn.dataset.template);
+        var ta = document.getElementById('code');
+        if (src && ta) ta.value = src.textContent.trim() + '\n';
+        document.querySelectorAll('[data-template]').forEach(function (b) {
+          b.classList.toggle('aktif', b === btn);
+        });
+      });
+    });
+  });
+  /* Watchdog: lewat 25 detik belum siap, tampilkan overlay + Coba Lagi */
+  setTimeout(function () {
+    if (window.__piyikReady) return;
+    var ov = document.getElementById('watchdog');
+    if (!ov) return;
+    ov.hidden = false;
+    var tick = setInterval(function () {
+      if (window.__piyikReady) { ov.hidden = true; clearInterval(tick); return; }
+      var s = Math.round((performance.now() - t0) / 1000);
+      var el = document.getElementById('watchdog-time');
+      if (el) el.textContent = s + ' detik';
+    }, 500);
+  }, 25000);
+  window.addEventListener('error', function (e) {
+    if (window.__piyikReady) return;
+    var box = document.getElementById('fatal');
+    if (box) {
+      box.hidden = false;
+      box.textContent = 'Ada bagian yang gagal dimuat: ' + (e.message || 'error tidak dikenal') +
+        '. Coba muat ulang halaman; kalau tetap gagal, cek koneksi lalu tekan Coba Lagi.';
+    }
+  });
+})();
+</script>
+</head>
+<body>
+<header>
+  <h1>PiyikCraft <span>3D</span></h1>
+  <p class="tagline">Studio video 3D berbasis kode — model Sculta, animasi Three.js, export langsung di browser.</p>
+  <div class="status-row">
+    <span id="engine-status" role="status">Mesin Sculta: memuat…</span>
+    <span id="model-status" role="status">Model: belum dibangun</span>
+    <span id="export-status" role="status"></span>
+  </div>
+  <div class="load-track" aria-hidden="true"><div id="load-bar"></div></div>
+  <p id="fatal" class="fatal" hidden></p>
+</header>
+
+<main>
+  <section class="panel editor" aria-label="Editor kode model">
+    <div class="chips" role="group" aria-label="Template model">
+      <button type="button" data-template="lentera-ramadan" class="aktif">Lentera Ramadan</button>
+      <button type="button" data-template="gembok-cybersecurity">Gembok Cybersecurity</button>
+      <button type="button" data-template="server-rack">Server Rack</button>
+    </div>
+    <label for="code">Kode model Sculta-Pipe</label>
+    <textarea id="code" spellcheck="false" rows="18"># Lentera Ramadan (fanoos) heksagonal — model uji PiyikCraft 3D
+# Sumbu Z ke atas, satuan meter, pusat model di sekitar origin.
+
+def ring6(r, z) = [(r * cos(60 * i), r * sin(60 * i), z) for i in range(6)]
+
+# Kaca amber bercahaya di tengah
+kaca = cyl(0.46, 1.05, segs=6, at=(0, 0, 0))
+  | mat("kaca_amber", color=(1.0, 0.62, 0.18), metallic=0.0, roughness=0.35, alpha=0.82, emissive=(1.0, 0.55, 0.12), emissive_strength=1.6)
+
+# Lilin dan nyala api di dalam
+lilin = cyl(0.11, 0.42, segs=24, at=(0, 0, -0.28))
+  | mat("lilin", color=(0.96, 0.90, 0.78), metallic=0.0, roughness=0.6)
+api = sphere(0.09, segs=24) | scale(0.75, 0.75, 1.7) | move(0, 0, 0.08)
+  | mat("api", color=(1.0, 0.72, 0.20), metallic=0.0, roughness=0.4, emissive=(1.0, 0.60, 0.10), emissive_strength=3.0)
+
+# Cincin rangka atas dan bawah (heksagonal berlubang)
+_cincin = cyl(0.58, 0.15, segs=6) | cut(cyl(0.43, 0.4, segs=6))
+rangka_bawah = _cincin | move(0, 0, -0.58)
+  | mat("kuningan_gelap", color=(0.45, 0.30, 0.12), metallic=0.9, roughness=0.32)
+rangka_atas = _cincin | move(0, 0, 0.58)
+  | mat("kuningan", color=(0.72, 0.50, 0.18), metallic=0.92, roughness=0.26)
+
+# Enam tiang sudut
+tiang = union([box(0.07, 0.07, 1.16, at=(0.52 * cos(60 * i), 0.52 * sin(60 * i), 0), rot=(0, 0, 60 * i)) for i in range(6)])
+  | mat("kuningan_tiang", color=(0.62, 0.42, 0.15), metallic=0.92, roughness=0.28)
+
+# Alas bawah bertingkat
+alas = cyl(0.62, 0.10, segs=6, at=(0, 0, -0.70))
+  | add(cyl(0.44, 0.12, segs=6, at=(0, 0, -0.80)))
+  | mat("kuningan_alas", color=(0.52, 0.35, 0.13), metallic=0.9, roughness=0.34)
+
+# Kubah atas heksagonal + leher
+kubah = cone(0.60, 0.20, 0.48, segs=6, at=(0, 0, 0.90))
+  | mat("kubah_teal", color=(0.05, 0.42, 0.44), metallic=0.65, roughness=0.30)
+leher = cyl(0.16, 0.16, segs=24, at=(0, 0, 1.20))
+  | mat("kuningan_leher", color=(0.72, 0.50, 0.18), metallic=0.92, roughness=0.26)
+
+# Bola finial + bulan sabit di puncak
+bola = sphere(0.11, segs=24, at=(0, 0, 1.36))
+  | mat("emas_bola", color=(0.85, 0.62, 0.20), metallic=0.95, roughness=0.20)
+sabit = sphere(0.20, segs=32) | cut(sphere(0.175, segs=32, at=(0.13, 0, 0.03))) | scale(1, 0.30, 1) | move(-0.03, 0, 1.62)
+  | mat("emas_sabit", color=(0.90, 0.68, 0.22), metallic=0.95, roughness=0.18)
+
+# Ornamen bola kecil di tiap sudut rangka bawah
+ornamen = union([sphere(0.055, segs=16, at=p) for p in ring6(0.58, -0.66)])
+  | mat("emas_ornamen", color=(0.85, 0.62, 0.20), metallic=0.95, roughness=0.22)</textarea>
+    <div class="row">
+      <button type="button" id="build" class="utama" disabled>Bangun Model</button>
+      <button type="button" id="download-glb" disabled>Unduh GLB</button>
+    </div>
+    <label for="log">Log proses</label>
+    <pre id="log" aria-live="polite">Menyiapkan studio…</pre>
+  </section>
+
+  <section class="panel stage" aria-label="Preview dan kontrol">
+    <div class="preview-wrap" id="preview-wrap">
+      <canvas id="preview" width="1280" height="720"></canvas>
+      <div id="watchdog" hidden>
+        <p>Memuat lebih lama dari biasanya (<span id="watchdog-time">25 detik</span>).
+           Mesin 3D-nya sekitar 1,9 MB, jadi di koneksi lambat memang butuh waktu.</p>
+        <button type="button" onclick="location.reload()">Coba Lagi</button>
+      </div>
+    </div>
+    <div class="row transport">
+      <button type="button" id="play" aria-label="Putar atau jeda preview">Jeda</button>
+      <input type="range" id="scrub" min="0" max="1000" value="0" aria-label="Geser waktu preview">
+      <span id="time-label">0,0 / 10 dtk</span>
+    </div>
+
+    <div class="grid">
+      <label>Gerakan Kamera
+        <select id="camera">
+          <option value="klasik">Klasik</option>
+          <option value="push-in" selected>Push-in Sinematik</option>
+          <option value="orbit-rendah">Orbit Rendah</option>
+          <option value="orbit-360">Orbit 360</option>
+          <option value="crane">Crane Turun</option>
+          <option value="zoom-dramatis">Zoom Dramatis</option>
+          <option value="handheld">Handheld Halus</option>
+        </select>
+      </label>
+      <label>Rasio
+        <select id="ratio">
+          <option value="16:9" selected>16:9 Landscape</option>
+          <option value="9:16">9:16 Vertikal</option>
+          <option value="1:1">1:1 Persegi</option>
+        </select>
+      </label>
+      <label>Durasi loop
+        <select id="duration">
+          <option value="5">5 detik</option>
+          <option value="10" selected>10 detik</option>
+          <option value="15">15 detik</option>
+        </select>
+      </label>
+      <label>Putaran objek
+        <select id="turns">
+          <option value="0">0 putaran</option>
+          <option value="1" selected>1 putaran</option>
+          <option value="2">2 putaran</option>
+        </select>
+      </label>
+      <label>Latar
+        <select id="background">
+          <option value="malam" selected>Malam berbintang</option>
+          <option value="transparan">Transparan (alpha)</option>
+          <option value="chroma">Hijau chroma</option>
+        </select>
+      </label>
+      <label>Format export
+        <select id="format">
+          <option value="mp4" selected>MP4</option>
+          <option value="webm-alpha">WebM transparan VP9 alpha</option>
+          <option value="png-zip">PNG sequence ZIP alpha</option>
+        </select>
+      </label>
+      <label>Resolusi export
+        <select id="resolution">
+          <option value="720">720p</option>
+          <option value="1080" selected>1080p</option>
+          <option value="2160">4K</option>
+        </select>
+      </label>
+      <label>Frame rate
+        <select id="fps">
+          <option value="24">24 fps</option>
+          <option value="30" selected>30 fps</option>
+        </select>
+      </label>
+      <label>Zoom kamera <span id="zoom-label">100%</span>
+        <input type="range" id="zoom" min="70" max="160" value="100">
+      </label>
+      <label>Caption overlay (opsional)
+        <input type="text" id="caption" placeholder="Kosongkan untuk microstock" maxlength="80">
+      </label>
+      <label class="check">
+        <input type="checkbox" id="floor-shadow" checked> Bayangan lantai
+      </label>
+    </div>
+    <p id="alpha-warning" class="warning" hidden>Latar transparan + MP4: H.264 tidak mendukung alpha,
+      hasil export akan berlatar hitam. Pilih WebM transparan atau PNG sequence untuk alpha asli.</p>
+    <div class="row">
+      <button type="button" id="export" class="utama" disabled>Export</button>
+      <progress id="export-progress" max="100" value="0" hidden></progress>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>PiyikCraft 3D — tool produksi sendiri. Mesin model:
+    <a href="https://github.com/wrong-nebula/sculta" rel="noopener">Sculta</a>
+    (GPL-3.0-or-later, lisensi lengkap di <a href="LICENSE-sculta.txt">LICENSE-sculta.txt</a>).
+    Render: Three.js (MIT). Export: Mediabunny (MPL-2.0).</p>
+</footer>
+
+<script type="text/plain" id="tpl-lentera-ramadan"># Lentera Ramadan (fanoos) heksagonal — model uji PiyikCraft 3D
+# Sumbu Z ke atas, satuan meter, pusat model di sekitar origin.
+
+def ring6(r, z) = [(r * cos(60 * i), r * sin(60 * i), z) for i in range(6)]
+
+# Kaca amber bercahaya di tengah
+kaca = cyl(0.46, 1.05, segs=6, at=(0, 0, 0))
+  | mat("kaca_amber", color=(1.0, 0.62, 0.18), metallic=0.0, roughness=0.35, alpha=0.82, emissive=(1.0, 0.55, 0.12), emissive_strength=1.6)
+
+# Lilin dan nyala api di dalam
+lilin = cyl(0.11, 0.42, segs=24, at=(0, 0, -0.28))
+  | mat("lilin", color=(0.96, 0.90, 0.78), metallic=0.0, roughness=0.6)
+api = sphere(0.09, segs=24) | scale(0.75, 0.75, 1.7) | move(0, 0, 0.08)
+  | mat("api", color=(1.0, 0.72, 0.20), metallic=0.0, roughness=0.4, emissive=(1.0, 0.60, 0.10), emissive_strength=3.0)
+
+# Cincin rangka atas dan bawah (heksagonal berlubang)
+_cincin = cyl(0.58, 0.15, segs=6) | cut(cyl(0.43, 0.4, segs=6))
+rangka_bawah = _cincin | move(0, 0, -0.58)
+  | mat("kuningan_gelap", color=(0.45, 0.30, 0.12), metallic=0.9, roughness=0.32)
+rangka_atas = _cincin | move(0, 0, 0.58)
+  | mat("kuningan", color=(0.72, 0.50, 0.18), metallic=0.92, roughness=0.26)
+
+# Enam tiang sudut
+tiang = union([box(0.07, 0.07, 1.16, at=(0.52 * cos(60 * i), 0.52 * sin(60 * i), 0), rot=(0, 0, 60 * i)) for i in range(6)])
+  | mat("kuningan_tiang", color=(0.62, 0.42, 0.15), metallic=0.92, roughness=0.28)
+
+# Alas bawah bertingkat
+alas = cyl(0.62, 0.10, segs=6, at=(0, 0, -0.70))
+  | add(cyl(0.44, 0.12, segs=6, at=(0, 0, -0.80)))
+  | mat("kuningan_alas", color=(0.52, 0.35, 0.13), metallic=0.9, roughness=0.34)
+
+# Kubah atas heksagonal + leher
+kubah = cone(0.60, 0.20, 0.48, segs=6, at=(0, 0, 0.90))
+  | mat("kubah_teal", color=(0.05, 0.42, 0.44), metallic=0.65, roughness=0.30)
+leher = cyl(0.16, 0.16, segs=24, at=(0, 0, 1.20))
+  | mat("kuningan_leher", color=(0.72, 0.50, 0.18), metallic=0.92, roughness=0.26)
+
+# Bola finial + bulan sabit di puncak
+bola = sphere(0.11, segs=24, at=(0, 0, 1.36))
+  | mat("emas_bola", color=(0.85, 0.62, 0.20), metallic=0.95, roughness=0.20)
+sabit = sphere(0.20, segs=32) | cut(sphere(0.175, segs=32, at=(0.13, 0, 0.03))) | scale(1, 0.30, 1) | move(-0.03, 0, 1.62)
+  | mat("emas_sabit", color=(0.90, 0.68, 0.22), metallic=0.95, roughness=0.18)
+
+# Ornamen bola kecil di tiap sudut rangka bawah
+ornamen = union([sphere(0.055, segs=16, at=p) for p in ring6(0.58, -0.66)])
+  | mat("emas_ornamen", color=(0.85, 0.62, 0.20), metallic=0.95, roughness=0.22)</script>
+<script type="text/plain" id="tpl-gembok-cybersecurity"># Gembok cybersecurity — template PiyikCraft 3D
+badan = box(1.5, 0.55, 1.35, at=(0, 0, -0.25)) | bevel(vertical, 0.16, segs=3)
+  | mat("badan_baja", color=(0.16, 0.22, 0.34), metallic=0.85, roughness=0.30)
+pelat = box(1.28, 0.06, 1.12, at=(0, -0.30, -0.25)) | bevel(vertical, 0.12, segs=3)
+  | mat("pelat_teal", color=(0.04, 0.45, 0.48), metallic=0.70, roughness=0.28)
+belenggu = arc_tube(center=(0, 0, 0.42), rx=0.48, rz=0.62, start=0, end=180, r=0.11)
+  | mat("belenggu_perak", color=(0.78, 0.82, 0.88), metallic=0.95, roughness=0.18)
+lubang = cyl(0.16, 0.10, segs=32, axis=y, at=(0, -0.36, -0.08))
+  | add(box(0.15, 0.10, 0.34, at=(0, -0.36, -0.34)))
+  | mat("lubang_kunci", color=(0.02, 0.03, 0.06), metallic=0.4, roughness=0.5)
+cincin = torus(0.30, 0.035, segs=48, rings=12) | rot(90, 0, 0) | move(0, -0.37, -0.16)
+  | mat("cincin_emas", color=(0.90, 0.68, 0.22), metallic=0.95, roughness=0.20)
+led = union([sphere(0.045, segs=16, at=(x, -0.35, -0.72)) for x in [-0.45, -0.15, 0.15, 0.45]])
+  | mat("led_teal", color=(0.10, 0.95, 0.85), metallic=0.0, roughness=0.4, emissive=(0.05, 0.90, 0.80), emissive_strength=2.4)</script>
+<script type="text/plain" id="tpl-server-rack"># Server rack — template PiyikCraft 3D
+kabinet = box(1.25, 0.85, 2.2, at=(0, 0, 0)) | bevel(vertical, 0.06, segs=2)
+  | mat("kabinet", color=(0.10, 0.13, 0.20), metallic=0.75, roughness=0.38)
+def modul(z, c, n) = box(1.08, 0.05, 0.30, at=(0, -0.45, z)) | mat("unit_" + n, color=c, metallic=0.65, roughness=0.32)
+modul1 = modul(0.82, (0.14, 0.30, 0.48), 1)
+modul2 = modul(0.44, (0.10, 0.22, 0.38), 2)
+modul3 = modul(0.06, (0.05, 0.42, 0.44), 3)
+modul4 = modul(-0.32, (0.10, 0.22, 0.38), 4)
+modul5 = modul(-0.70, (0.14, 0.30, 0.48), 5)
+slot = union([box(0.62, 0.03, 0.045, at=(-0.16, -0.49, z)) for z in [0.82, 0.44, 0.06, -0.32, -0.70]])
+  | mat("slot_gelap", color=(0.02, 0.03, 0.06), metallic=0.4, roughness=0.55)
+led = union([sphere(0.035, segs=14, at=(0.42, -0.49, z)) for z in [0.82, 0.44, 0.06, -0.32, -0.70]])
+  | mat("led_hijau", color=(0.25, 0.95, 0.45), metallic=0.0, roughness=0.4, emissive=(0.15, 0.95, 0.40), emissive_strength=2.6)
+led2 = union([sphere(0.028, segs=14, at=(0.30, -0.49, z)) for z in [0.82, 0.06, -0.70]])
+  | mat("led_amber", color=(1.0, 0.65, 0.15), metallic=0.0, roughness=0.4, emissive=(1.0, 0.55, 0.10), emissive_strength=2.2)
+kaki = union([cyl(0.09, 0.10, segs=20, at=p) for p in [(-0.48, -0.30, -1.14), (0.48, -0.30, -1.14), (-0.48, 0.30, -1.14), (0.48, 0.30, -1.14)]])
+  | mat("kaki", color=(0.05, 0.06, 0.09), metallic=0.5, roughness=0.6)</script>
+<script type="module" src="js/app.js?v=20261224"></script>
+</body>
+</html>
