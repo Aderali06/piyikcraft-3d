@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PiyikCraft — Studio Video 3D Sculta + 2D WahidCraft</title>
-<meta name="description" content="Studio video berbasis kode dua mode: model 3D Sculta + Three.js dan animasi 2D WahidCraft Canvas, export MP4/WebM transparan/PNG sequence langsung di browser.">
+<title>PiyikCraft — Studio Video 3D Sculta + 2D Canvas</title>
+<meta name="description" content="Studio video berbasis kode dua mode: model 3D Sculta + Three.js dan animasi 2D Canvas, export MP4/WebM transparan/PNG sequence langsung di browser.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/app.css?v=20261224b">
+<link rel="stylesheet" href="css/app.css?v=20261224c">
 <script type="importmap">
 {"imports":{"three":"./vendor/three.module.js?v=20261224"}}
 </script>
@@ -96,7 +96,7 @@
 <body>
 <header>
   <h1>PiyikCraft <span>3D + 2D</span></h1>
-  <p class="tagline">Satu studio dua mesin: model 3D Sculta + Three.js, atau animasi 2D format WahidCraft. Export langsung di browser.</p>
+  <p class="tagline">Satu studio dua mesin: model 3D Sculta + Three.js, atau animasi 2D Canvas format config + draw. Export langsung di browser.</p>
   <div class="status-row">
     <span id="engine-status" role="status">Mesin Sculta: memuat…</span>
     <span id="model-status" role="status">Model: belum dibangun</span>
@@ -110,7 +110,7 @@
   <section class="panel editor" aria-label="Editor kode">
     <div class="mode-switch" role="group" aria-label="Pilih mode studio">
       <button type="button" data-mode="3d" class="aktif" aria-pressed="true">3D Sculta</button>
-      <button type="button" data-mode="2d" aria-pressed="false">2D WahidCraft</button>
+      <button type="button" data-mode="2d" aria-pressed="false">2D Canvas</button>
     </div>
     <div class="chips" id="chips-3d" role="group" aria-label="Template model 3D">
       <button type="button" data-template="lentera-ramadan" class="aktif">Lentera Ramadan</button>
@@ -262,7 +262,7 @@ ornamen = union([sphere(0.055, segs=16, at=p) for p in ring6(0.58, -0.66)])
         <input type="checkbox" id="floor-shadow" checked> Bayangan lantai
       </label>
     </div>
-    <p id="mode2d-hint" class="hint" hidden>Mode 2D WahidCraft: kontrol kamera, putaran objek, zoom, dan bayangan lantai tidak berlaku.
+    <p id="mode2d-hint" class="hint" hidden>Mode 2D Canvas: kontrol kamera, putaran objek, zoom, dan bayangan lantai tidak berlaku.
       Latar transparan mengosongkan canvas sebelum kode menggambar; kalau kode 2D-mu mengecat latarnya sendiri, latar itu yang akan menutupi alpha-nya.</p>
     <p id="alpha-warning" class="warning" hidden>Latar transparan + MP4: H.264 tidak mendukung alpha,
       hasil export akan berlatar hitam. Pilih WebM transparan atau PNG sequence untuk alpha asli.</p>
@@ -762,6 +762,6 @@ export function draw(ctx, state) {
   ctx.fillRect(0, 0, width * 0.48, height);
 }
 </script>
-<script type="module" src="js/app.js?v=20261224b"></script>
+<script type="module" src="js/app.js?v=20261224c"></script>
 </body>
 </html>

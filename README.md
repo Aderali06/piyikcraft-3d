@@ -1,9 +1,9 @@
 # PiyikCraft 3D + 2D
 
-Studio video berbasis kode dua mode, ala WahidCraft buatan sendiri.
+Studio video berbasis kode dua mode buatan sendiri.
 Mode **3D Sculta**: model dibangun dari kode Sculta-Pipe oleh mesin Sculta
-(WASM), dianimasikan dan diterangi Three.js. Mode **2D WahidCraft**: kode
-format WahidCraft (`export const config` + `export function draw(ctx, state)`,
+(WASM), dianimasikan dan diterangi Three.js. Mode **2D Canvas**: kode
+format config + draw (`export const config` + `export function draw(ctx, state)`,
 state berisi time/width/height/progress/frame/duration/fps/math) digambar
 langsung di Canvas 2D, contoh bawaannya Kipas Emas Imlek. Kedua mode berbagi
 preview, caption overlay, dan export deterministik Mediabunny + WebCodecs.
@@ -58,7 +58,7 @@ browser yang sama.
 
 ## Gerbang PIN (opsional, belum dipasang)
 
-Seperti WahidCraft, studio ini bisa dikasih gerbang PIN. Belum dipasang
+Studio ini bisa dikasih gerbang PIN. Belum dipasang
 karena belum dipilih. Pilihan paling kuat di Cloudflare Pages adalah
 Cloudflare Access (login email/OTP) di depan subdomain, atau PIN sederhana
 di sisi klien (hanya penghalang kasual, kode tetap bisa dilihat). Putuskan
