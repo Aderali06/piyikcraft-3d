@@ -1,4 +1,5 @@
-/* PiyikCraft 3D — studio video 3D berbasis kode (standalone, statis).
+/* PiyikCraft — studio video berbasis kode dua mode (standalone, statis):
+   3D Sculta + Three.js dan 2D WahidCraft Canvas.
    Sculta WASM membangun model, Three.js menganimasi, Canvas 2D overlay,
    Mediabunny + WebCodecs export. Semua jalan di browser. */
 import * as THREE from 'three';
@@ -16,6 +17,8 @@ const els = {
   resolution: $('resolution'), fps: $('fps'), zoom: $('zoom'), zoomLabel: $('zoom-label'),
   caption: $('caption'), floorShadow: $('floor-shadow'), warning: $('alpha-warning'),
   exportBtn: $('export'), progress: $('export-progress'),
+  codeLabel: $('code-label'), chips3d: $('chips-3d'), chips2d: $('chips-2d'),
+  hint2d: $('mode2d-hint'), ratioConfig: $('ratio-config'),
 };
 const ctx2d = els.preview.getContext('2d', { willReadFrequently: true });
 
@@ -150,8 +153,24 @@ function cameraAt(p) {
   if (roll) camera.rotateZ(roll);
 }
 
+/* ---------- Caption overlay (kedua mode) ---------- */
+function drawCaption(W, H) {
+  const cap = els.caption.value.trim();
+  if (!cap) return;
+  const fs = Math.round(H * 0.045);
+  ctx2d.font = `700 ${fs}px system-ui, sans-serif`;
+  ctx2d.textAlign = 'center'; ctx2d.textBaseline = 'bottom';
+  ctx2d.shadowColor = 'rgba(0,0,0,0.65)'; ctx2d.shadowBlur = fs * 0.25;
+  ctx2d.fillStyle = '#ffffff';
+  ctx2d.fillText(cap, W / 2, H - H * 0.05, W * 0.92);
+  ctx2d.shadowBlur = 0;
+}
+
 /* ---------- Render satu frame ke canvas komposit ---------- */
 function renderFrame(p) {
+  if (mode === '2d') renderFrame2D(p); else renderFrame3D(p);
+}
+function renderFrame3D(p) {
   const w = p * Math.PI * 2;
   const turns = Number(els.turns.value);
   modelGroup.rotation.y = turns * w;
@@ -179,16 +198,88 @@ function renderFrame(p) {
     v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(0,0,0,0.42)');
     ctx2d.fillStyle = v; ctx2d.fillRect(0, 0, W, H);
   }
-  const cap = els.caption.value.trim();
-  if (cap) {
-    const fs = Math.round(H * 0.045);
-    ctx2d.font = `700 ${fs}px system-ui, sans-serif`;
-    ctx2d.textAlign = 'center'; ctx2d.textBaseline = 'bottom';
-    ctx2d.shadowColor = 'rgba(0,0,0,0.65)'; ctx2d.shadowBlur = fs * 0.25;
-    ctx2d.fillStyle = '#ffffff';
-    ctx2d.fillText(cap, W / 2, H - H * 0.05, W * 0.92);
-    ctx2d.shadowBlur = 0;
+  drawCaption(W, H);
+}
+
+/* ---------- Mode 2D WahidCraft ---------- */
+let mode = '3d';
+let code3d = els.code.value, code2d = null, name2d = 'kipas-emas-imlek';
+let draw2d = null, config2d = null, draw2dError = false;
+const math2d = {
+  seededRandom(n) { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453123; return x - Math.floor(x); },
+  clamp(v, a, b) { return Math.min(b, Math.max(a, v)); },
+  lerp(a, b, t) { return a + (b - a) * t; },
+};
+function renderFrame2D(p) {
+  const W = els.preview.width, H = els.preview.height;
+  ctx2d.clearRect(0, 0, W, H);
+  const bg = els.background.value;
+  if (bg === 'chroma') { ctx2d.fillStyle = '#00b140'; ctx2d.fillRect(0, 0, W, H); }
+  else if (bg === 'malam') {
+    ctx2d.fillStyle = (config2d && config2d.background) || '#101a36';
+    ctx2d.fillRect(0, 0, W, H);
+  } /* transparan: canvas dibiarkan kosong sebelum kode menggambar */
+  if (draw2d && !draw2dError) {
+    const dur = Number(els.duration.value), fps = Number(els.fps.value);
+    try {
+      ctx2d.save();
+      draw2d(ctx2d, {
+        time: p * dur, width: W, height: H, progress: p,
+        frame: Math.round(p * dur * fps), duration: dur, fps, math: math2d,
+      });
+      ctx2d.restore();
+    } catch (e) {
+      try { ctx2d.restore(); } catch (_) {}
+      draw2dError = true;
+      setStatus(els.model, 'Kode 2D: error saat menggambar', 'err');
+      log('ERROR draw() kode 2D: ' + e.message + ' — perbaiki kode lalu tekan Jalankan Kode 2D.');
+    }
   }
+  drawCaption(W, H);
+}
+function ensureOption(select, value, label) {
+  if (![...select.options].some((o) => o.value === String(value))) {
+    const o = document.createElement('option');
+    o.value = String(value); o.textContent = label;
+    select.appendChild(o);
+  }
+  select.value = String(value);
+}
+async function loadCode2D() {
+  draw2dError = false;
+  setStatus(els.model, 'Kode 2D: menjalankan…');
+  const url = URL.createObjectURL(new Blob([els.code.value], { type: 'text/javascript' }));
+  try {
+    const mod = await import(url);
+    if (typeof mod.draw !== 'function')
+      throw new Error('tidak ada export function draw(ctx, state) di kode ini');
+    draw2d = mod.draw;
+    config2d = mod.config || {};
+    const c = config2d;
+    if (c.duration > 0) ensureOption(els.duration, c.duration, c.duration + ' detik');
+    if (c.fps > 0) ensureOption(els.fps, c.fps, c.fps + ' fps');
+    if (c.width > 0 && c.height > 0) {
+      const ar = c.width / c.height;
+      if (Math.abs(ar - 16 / 9) < 0.01) els.ratio.value = '16:9';
+      else if (Math.abs(ar - 9 / 16) < 0.01) els.ratio.value = '9:16';
+      else if (Math.abs(ar - 1) < 0.01) els.ratio.value = '1:1';
+      else {
+        els.ratioConfig.hidden = false;
+        els.ratioConfig.textContent = `Sesuai config (${c.width}x${c.height})`;
+        els.ratio.value = 'config';
+      }
+    }
+    applyRatio(); updateTimeLabel(); syncAlphaUI();
+    els.exportBtn.disabled = false;
+    setStatus(els.model, 'Kode 2D jalan: ' + name2d, 'ok');
+    log(`Kode 2D "${name2d}" jalan: durasi ${els.duration.value} dtk, ${els.fps.value} fps, ` +
+        `rasio ${els.ratio.value}, latar config ${c.background || '(tidak ada)'}.`);
+  } catch (e) {
+    draw2d = null;
+    setStatus(els.model, 'Kode 2D: gagal dijalankan', 'err');
+    log('ERROR menjalankan kode 2D: ' + e.message +
+      ' — format WahidCraft butuh export const config dan export function draw(ctx, state); import eksternal tidak didukung.');
+  } finally { URL.revokeObjectURL(url); }
 }
 
 function setSize(W, H) {
@@ -200,7 +291,11 @@ function setSize(W, H) {
 }
 const RATIO_SIZE = { '16:9': [1280, 720], '9:16': [720, 1280], '1:1': [960, 960] };
 function applyRatio() {
-  const [W, H] = RATIO_SIZE[els.ratio.value];
+  let W, H;
+  if (els.ratio.value === 'config' && config2d && config2d.width > 0) {
+    const scale = 1280 / Math.max(config2d.width, config2d.height);
+    W = Math.round(config2d.width * scale); H = Math.round(config2d.height * scale);
+  } else [W, H] = RATIO_SIZE[els.ratio.value] || RATIO_SIZE['16:9'];
   setSize(W, H);
   renderFrame(progress);
 }
@@ -214,7 +309,9 @@ function tick(ts) {
   lastTs = ts;
   if (playing && !exporting) {
     accum += dt;
-    const step = 1 / 60, dur = Number(els.duration.value);
+    /* sub-langkah 1/240: preview mulus di layar 60 Hz maupun 120 Hz,
+       tidak terkuantisasi kasar ke 1/60 yang membuat gerakan 60 fps patah */
+    const step = 1 / 240, dur = Number(els.duration.value);
     while (accum >= step) { progress = (progress + step / dur) % 1; accum -= step; }
     els.scrub.value = Math.round(progress * 1000);
     updateTimeLabel();
@@ -244,22 +341,21 @@ async function initEngine() {
     if (window.__setEngineStatus) window.__setEngineStatus('Mesin Sculta: mengompilasi…');
     engine = await loadSculta(bytes);
     setStatus(els.engine, 'Mesin Sculta: siap', 'ok');
-    els.build.disabled = false;
-    log('Mesin Sculta siap. Membangun template awal…');
-    await buildModel();
+    if (mode === '3d') els.build.disabled = false;
+    log('Mesin Sculta siap.' + (mode === '3d' ? ' Membangun template awal…' : ''));
+    if (mode === '3d') await buildModel();
   } catch (e) {
     setStatus(els.engine, 'Mesin Sculta: gagal dimuat', 'err');
     log('ERROR memuat Sculta: ' + e.message + ' — periksa koneksi lalu muat ulang halaman.');
-    const ov = $('watchdog'); if (ov) ov.hidden = false;
+    const ov = $('watchdog'); if (ov && mode === '3d') ov.hidden = false;
   } finally {
-    window.__piyikReady = true;
     const ov = $('watchdog'); if (ov && engine) ov.hidden = true;
   }
 }
 
 const gltfLoader = new GLTFLoader();
 async function buildModel() {
-  if (!engine) return;
+  if (!engine || mode !== '3d') return;
   els.build.disabled = true;
   setStatus(els.model, 'Model: membangun…');
   const t0 = performance.now();
@@ -303,7 +399,7 @@ async function buildModel() {
     els.build.disabled = false;
   }
 }
-els.build.addEventListener('click', buildModel);
+els.build.addEventListener('click', () => { if (mode === '2d') loadCode2D(); else buildModel(); });
 els.glb.addEventListener('click', () => {
   if (!glbBytes) return;
   download(new Blob([glbBytes], { type: 'model/gltf-binary' }), modelName + '.glb');
@@ -328,6 +424,55 @@ document.querySelectorAll('[data-template]').forEach((btn) => {
     if (engine) await buildModel();
   });
 });
+document.querySelectorAll('[data-template2d]').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    document.querySelectorAll('[data-template2d]').forEach((b) =>
+      b.classList.toggle('aktif', b === btn));
+    name2d = btn.dataset.template2d;
+    els.code.value = $('tpl2d-' + name2d).textContent.trim() + '\n';
+    log('Contoh 2D dipilih: ' + btn.textContent);
+    await loadCode2D();
+  });
+});
+async function setMode(next) {
+  if (next === mode) return;
+  if (mode === '3d') code3d = els.code.value; else code2d = els.code.value;
+  mode = next;
+  window.__piyikMode = mode;
+  document.querySelectorAll('[data-mode]').forEach((b) => {
+    const on = b.dataset.mode === mode;
+    b.classList.toggle('aktif', on);
+    b.setAttribute('aria-pressed', String(on));
+  });
+  const is2d = mode === '2d';
+  els.chips3d.hidden = is2d;
+  els.chips2d.hidden = !is2d;
+  els.hint2d.hidden = !is2d;
+  document.querySelectorAll('.only-3d').forEach((el) => { el.hidden = is2d; });
+  els.glb.hidden = is2d;
+  els.codeLabel.textContent = is2d
+    ? 'Kode 2D WahidCraft (config + draw(ctx, state))' : 'Kode model Sculta-Pipe';
+  els.build.textContent = is2d ? 'Jalankan Kode 2D' : 'Bangun Model';
+  els.background.options[0].textContent = is2d ? 'Sesuai kode (config.background)' : 'Malam berbintang';
+  const ov = $('watchdog'); if (ov && is2d) ov.hidden = true;
+  if (is2d) {
+    if (code2d == null) code2d = $('tpl2d-' + name2d).textContent.trim() + '\n';
+    els.code.value = code2d;
+    els.build.disabled = false; /* mode 2D tidak menunggu WASM Sculta */
+    log('Mode 2D WahidCraft aktif. Tempel kode config + draw(ctx, state), lalu Jalankan Kode 2D.');
+    await loadCode2D();
+  } else {
+    els.code.value = code3d;
+    els.build.disabled = !engine;
+    els.exportBtn.disabled = !glbBytes;
+    setStatus(els.model, glbBytes ? 'Model jadi (mode 3D)' : 'Model: belum dibangun', glbBytes ? 'ok' : '');
+    log('Mode 3D Sculta aktif.');
+    applyRatio(); syncAlphaUI();
+    if (engine && !glbBytes) await buildModel();
+  }
+}
+document.querySelectorAll('[data-mode]').forEach((btn) =>
+  btn.addEventListener('click', () => setMode(btn.dataset.mode)));
 els.ratio.addEventListener('change', applyRatio);
 els.duration.addEventListener('change', updateTimeLabel);
 els.zoom.addEventListener('input', () => {
@@ -350,19 +495,25 @@ function syncAlphaUI() {
 /* ---------- Export ---------- */
 function exportDims() {
   const short = Number(els.resolution.value);
+  if (els.ratio.value === 'config' && config2d && config2d.width > 0) {
+    const ar = config2d.width / config2d.height;
+    return ar >= 1 ? [Math.round(short * ar), short] : [short, Math.round(short / ar)];
+  }
   if (els.ratio.value === '16:9') return [Math.round(short * 16 / 9), short];
   if (els.ratio.value === '9:16') return [short, Math.round(short * 16 / 9)];
   return [short, short];
 }
 function exportName(ext) {
   const [W, H] = exportDims();
-  const cam = els.camera.options[els.camera.selectedIndex].text.toLowerCase().replace(/[^a-z0-9]+/g, '-');
   const alpha = els.format.value !== 'mp4' ? '-transparan' : '';
-  return `piyikcraft-${modelName}-${cam}${alpha}-${W}x${H}-${els.duration.value}s.${ext}`;
+  if (mode === '2d')
+    return `piyikcraft-2d-${name2d}${alpha}-${W}x${H}-${els.duration.value}s-${els.fps.value}fps.${ext}`;
+  const cam = els.camera.options[els.camera.selectedIndex].text.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  return `piyikcraft-${modelName}-${cam}${alpha}-${W}x${H}-${els.duration.value}s-${els.fps.value}fps.${ext}`;
 }
 
 els.exportBtn.addEventListener('click', async () => {
-  if (exporting || !glbBytes) return;
+  if (exporting || (mode === '3d' && !glbBytes) || (mode === '2d' && !draw2d)) return;
   exporting = true;
   els.exportBtn.disabled = true;
   els.progress.hidden = false; els.progress.value = 0;
@@ -371,7 +522,8 @@ els.exportBtn.addEventListener('click', async () => {
   const [W, H] = exportDims();
   if (els.format.value === 'png-zip' && (W >= 3840 || frames > 300))
     log(`Catatan: PNG sequence ${W}x${H} x ${frames} frame bisa sangat besar (ratusan MB).`);
-  log(`Export ${els.format.value} ${W}x${H} ${fps} fps, ${frames} frame, kamera ${els.camera.value}…`);
+  log(`Export ${els.format.value} ${W}x${H} ${fps} fps, ${frames} frame (${dur} dtk x ${fps} fps)` +
+      (mode === '2d' ? ', mode 2D WahidCraft…' : `, kamera ${els.camera.value}…`));
   setStatus(els.expStatus, 'Export: merender…');
   const wasPlaying = playing;
   try {
@@ -405,7 +557,8 @@ async function exportVideo(frames, fps) {
   const MB = await import('../vendor/mediabunny.min.mjs?v=20261224');
   const isAlpha = els.format.value === 'webm-alpha';
   const [, H] = exportDims();
-  const bitrate = H >= 2160 ? 45_000_000 : H >= 1080 ? 16_000_000 : 8_000_000;
+  const fpsNow = Number(els.fps.value);
+  const bitrate = Math.round((H >= 2160 ? 45_000_000 : H >= 1080 ? 16_000_000 : 8_000_000) * (fpsNow > 30 ? 1.6 : 1));
   const output = new MB.Output({
     format: isAlpha ? new MB.WebMOutputFormat() : new MB.Mp4OutputFormat(),
     target: new MB.BufferTarget(),
@@ -529,5 +682,7 @@ async function alphaSelfCheck(blob) {
 applyRatio();
 syncAlphaUI();
 updateTimeLabel();
+window.__piyikMode = mode;
+window.__piyikReady = true; /* UI + mode 2D bisa dipakai tanpa menunggu WASM */
 requestAnimationFrame(tick);
 initEngine();
