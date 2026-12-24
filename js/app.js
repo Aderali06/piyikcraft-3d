@@ -223,8 +223,19 @@ function renderFrame2D(p) {
     const dur = Number(els.duration.value), fps = Number(els.fps.value);
     try {
       ctx2d.save();
+      /* Gambar selalu di ruang koordinat config (mis. 1920x1080), diskalakan
+         ke ukuran canvas saat ini. Tanpa ini sprite berukuran piksel tetap
+         di kode (kipas 560px, ornamen 680px) berubah proporsi terhadap
+         frame: preview 1280x720 terlihat besar/terpotong, export 1920x1080
+         terlihat kecil/kosong. Skala uniform + tengah supaya tidak melar
+         bila rasio pilihan beda dari rasio config. */
+      const cw = config2d && config2d.width > 0 ? config2d.width : W;
+      const ch = config2d && config2d.height > 0 ? config2d.height : H;
+      const s = Math.min(W / cw, H / ch);
+      ctx2d.translate((W - cw * s) / 2, (H - ch * s) / 2);
+      ctx2d.scale(s, s);
       draw2d(ctx2d, {
-        time: p * dur, width: W, height: H, progress: p,
+        time: p * dur, width: cw, height: ch, progress: p,
         frame: Math.round(p * dur * fps), duration: dur, fps, math: math2d,
       });
       ctx2d.restore();
