@@ -1,5 +1,5 @@
 /* PiyikCraft — studio video berbasis kode dua mode (standalone, statis):
-   3D Sculta + Three.js dan 2D WahidCraft Canvas.
+   3D Sculta + Three.js dan 2D Canvas.
    Sculta WASM membangun model, Three.js menganimasi, Canvas 2D overlay,
    Mediabunny + WebCodecs export. Semua jalan di browser. */
 import * as THREE from 'three';
@@ -201,7 +201,7 @@ function renderFrame3D(p) {
   drawCaption(W, H);
 }
 
-/* ---------- Mode 2D WahidCraft ---------- */
+/* ---------- Mode 2D Canvas ---------- */
 let mode = '3d';
 let code3d = els.code.value, code2d = null, name2d = 'kipas-emas-imlek';
 let draw2d = null, config2d = null, draw2dError = false;
@@ -278,7 +278,7 @@ async function loadCode2D() {
     draw2d = null;
     setStatus(els.model, 'Kode 2D: gagal dijalankan', 'err');
     log('ERROR menjalankan kode 2D: ' + e.message +
-      ' — format WahidCraft butuh export const config dan export function draw(ctx, state); import eksternal tidak didukung.');
+      ' — format kode 2D butuh export const config dan export function draw(ctx, state); import eksternal tidak didukung.');
   } finally { URL.revokeObjectURL(url); }
 }
 
@@ -451,7 +451,7 @@ async function setMode(next) {
   document.querySelectorAll('.only-3d').forEach((el) => { el.hidden = is2d; });
   els.glb.hidden = is2d;
   els.codeLabel.textContent = is2d
-    ? 'Kode 2D WahidCraft (config + draw(ctx, state))' : 'Kode model Sculta-Pipe';
+    ? 'Kode 2D Canvas (config + draw(ctx, state))' : 'Kode model Sculta-Pipe';
   els.build.textContent = is2d ? 'Jalankan Kode 2D' : 'Bangun Model';
   els.background.options[0].textContent = is2d ? 'Sesuai kode (config.background)' : 'Malam berbintang';
   const ov = $('watchdog'); if (ov && is2d) ov.hidden = true;
@@ -459,7 +459,7 @@ async function setMode(next) {
     if (code2d == null) code2d = $('tpl2d-' + name2d).textContent.trim() + '\n';
     els.code.value = code2d;
     els.build.disabled = false; /* mode 2D tidak menunggu WASM Sculta */
-    log('Mode 2D WahidCraft aktif. Tempel kode config + draw(ctx, state), lalu Jalankan Kode 2D.');
+    log('Mode 2D Canvas aktif. Tempel kode config + draw(ctx, state), lalu Jalankan Kode 2D.');
     await loadCode2D();
   } else {
     els.code.value = code3d;
@@ -523,7 +523,7 @@ els.exportBtn.addEventListener('click', async () => {
   if (els.format.value === 'png-zip' && (W >= 3840 || frames > 300))
     log(`Catatan: PNG sequence ${W}x${H} x ${frames} frame bisa sangat besar (ratusan MB).`);
   log(`Export ${els.format.value} ${W}x${H} ${fps} fps, ${frames} frame (${dur} dtk x ${fps} fps)` +
-      (mode === '2d' ? ', mode 2D WahidCraft…' : `, kamera ${els.camera.value}…`));
+      (mode === '2d' ? ', mode 2D Canvas…' : `, kamera ${els.camera.value}…`));
   setStatus(els.expStatus, 'Export: merender…');
   const wasPlaying = playing;
   try {
