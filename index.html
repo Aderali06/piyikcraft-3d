@@ -634,13 +634,17 @@ function buildCache(width, height) {
 }
 
 export function draw(ctx, state) {
-  const { time, width, height } = state;
+  const { time, width, height, duration } = state;
 
   if (!cache || cache.bgCanvas.width !== width || cache.bgCanvas.height !== height) {
     cache = buildCache(width, height);
   }
 
-  const p = ((time % DURATION) + DURATION) % DURATION / DURATION;
+  /* Fase loop mengikuti durasi pilihan UI (state.duration), bukan hanya
+     config.duration: kalau UI diubah ke 5 atau 20 detik, animasi harus
+     menyelesaikan satu loop penuh dalam durasi itu. */
+  const dur = duration > 0 ? duration : DURATION;
+  const p = ((time % dur) + dur) % dur / dur;
   const loopAngle = p * TAU;
 
   ctx.drawImage(cache.bgCanvas, 0, 0);
